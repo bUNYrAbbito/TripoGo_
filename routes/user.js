@@ -1,74 +1,64 @@
 const express = require("express");
 const router = express.Router();
+const passport = require("passport");
+
 const User = require("../models/User");
 const catchAsync = require("../utils/catchAsync");
-const passport = require("passport");
-const saveRedirectUrl = require("../middleware").saveRedirectUrl;
-
-
+const { saveRedirectUrl } = require("../middleware");
 
 // ====================== SIGNUP ROUTES ======================
-
-// Render signup form
 router.get("/signup", (req, res) => {
-    res.render("user/signup");
+  res.render("user/signup");
 });
 
-// Handle user signup form submission
-router.post("/signup",
- catchAsync(async (req, res) => {
+router.post(
+  "/signup",
+  catchAsync(async (req, res, next) => {
     try {
-        let { username, email, password } = req.body;
-        const newUser = new User({ email, username });
-        const registeredUser = await User.register(newUser, password); // Passport-local-mongoose handles hashing
-        console.log(registeredUser);
-        req.login(registeredUser, (err) => {
-            if (err) {
-                console.error(err);
-                return res.redirect("/signup");
-            }
-            req.flash("success", "Welcome to the app!");
-            res.redirect("/listing");
-        });
+      const { username, email, password } = req.body;
+      const registeredUser = await User.register({ username, email, password });
+      req.login(registeredUser, (err) => {
+        if (err) {
+          return next(err);
+        }
+        req.flash("success", "Welcome to TripoGo!");
+        res.redirect("/listing");
+      });
     } catch (err) {
-        req.flash("error", err.message);
-        res.redirect("/signup");
+      req.flash("error", err.message);
+      res.redirect("/signup");
     }
-}));
+  })
+);
 
 // ====================== LOGIN ROUTES ======================
-
-// Render login form
 router.get("/login", (req, res) => {
-    res.render("user/login");
+  res.render("user/login");
 });
 
-// Handle login form submission
 router.post(
-    "/login",
-    passport.authenticate("local", {
-        failureRedirect: "/login",
-        failureFlash: true,
-    }),
-    async (req, res) => {
-        req.flash("success", "Welcome back!");
-        res.redirect("/listing"); // Redirect to the original URL or default to /listing
+  "/login",
+  saveRedirectUrl,
+  passport.authenticate("local", {
+    failureRedirect: "/login",
+    failureFlash: true,
+  }),
+  (req, res) => {
+    req.flash("success", "Welcome back!");
+    const redirectUrl = res.locals.redirectUrl || "/listing";
+    res.redirect(redirectUrl);
+  }
+);
+
+// ====================== LOGOUT ROUTE ======================
+router.get("/logout", (req, res, next) => {
+  req.logout((err) => {
+    if (err) {
+      return next(err);
     }
-);
+    req.flash("success", "Goodbye!");
+    res.redirect("/listing");
+  });
+});
 
-
-// ====================== LOGOUT ROUTER ======================
-router.get("/logout",
-(req,res) => {
-    req.logout((err) => {
-        if (err) {
-            console.error(err);
-            return res.redirect("/listing");
-        }
-        req.flash("success", "Goodbye!");
-        res.redirect("/listing");
-    });
-}
-);
-// ====================== EXPORT ROUTER ======================
 module.exports = router;

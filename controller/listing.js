@@ -1,84 +1,106 @@
-const Listing = require("../models/listing"); // Import the Listing model
-const ExpressError = require("../Error/error"); // Import custom error class
+const { isValidUuid } = require("../db");
+const Listing = require("../models/listing");
+const ExpressError = require("../Error/error");
+const { uploadToSupabase, deleteFromSupabase } = require("../cloudconfig");
 
 module.exports.index = async (req, res) => {
-    const allListings = await Listing.find({}); // Fetch all listings from database
-    res.render("listing/index", { allListings }); // Render the index view with listings
-  };
+  const searchQuery = typeof req.query.q === "string" ? req.query.q.trim() : "";
+  const allListings = await Listing.findAllWithAvgRating(searchQuery);
+  res.render("listing/index", { allListings, searchQuery });
+};
 
 module.exports.createListing = async (req, res) => {
-    res.render("listing/new"); // Render the new listing form
-  }
+  res.render("listing/new");
+};
 
 module.exports.createListingPost = async (req, res) => {
-  let url = req.file.path;
-  let filename = req.file.filename;
-  // Log the file URL for debugging
-  const newListing = new Listing(req.body.listing);
-  newListing.owner = req.user._id;
-  newListing.image =  {url,filename}; 
-  await newListing.save();// Set the image URL in the listing object
- // Save listing to database
-  req.flash("success", "Successfully created a new listing!");
-  res.redirect("/listing"); // Redirect to all listings
-}
+  if (!req.file) {
+    req.flash("error", "Please upload an image for the listing.");
+    return res.redirect("/listing/new");
+  }
 
+  const image = await uploadToSupabase(req.file);
+  const { title, description, price, location, country } = req.body.listing;
+
+  await Listing.create({
+    title,
+    description,
+    price,
+    location,
+    country,
+    image,
+    ownerId: req.user._id,
+  });
+
+  req.flash("success", "Successfully created a new listing!");
+  res.redirect("/listing");
+};
 
 module.exports.showListing = async (req, res) => {
-    const listing = await Listing.findById(req.params.id)
-    .populate({
-      path:"reviews",
-      populate: { path: "author" } // Populate the author field of reviews
-    })
-  .populate("owner"); // Find listing by ID and populate reviews 
-  // Find listing and populate reviews
-    if (!listing) throw new ExpressError(404, "Listing not found"); // If not found, throw error
-    res.render("listing/show", { listing }); // Render show view with listing data
+  const { id } = req.params;
+  if (!isValidUuid(id)) {
+    throw new ExpressError(404, "Listing not found");
   }
+
+  const listing = await Listing.findByIdWithDetails(id);
+  if (!listing) {
+    throw new ExpressError(404, "Listing not found");
+  }
+
+  res.render("listing/show", { listing, avgRating: listing.avgRating });
+};
 
 module.exports.editListing = async (req, res) => {
-    const listing = await Listing.findById(req.params.id); // Find listing by ID
-    if (!listing) throw new ExpressError(404, "Listing not found"); // If not found, throw error
-    res.render("listing/edit", { listing }); // Render the edit form with current listing data
+  const { id } = req.params;
+  if (!isValidUuid(id)) {
+    throw new ExpressError(404, "Listing not found");
   }
 
+  const listing = await Listing.findById(id);
+  if (!listing) {
+    throw new ExpressError(404, "Listing not found");
+  }
+
+  res.render("listing/edit", { listing });
+};
 
 module.exports.editListingPost = async (req, res) => {
- 
-  
   const { id } = req.params;
   const listing = await Listing.findById(id);
-  if (listing.owner.equals(req.user._id)) {
-    if ( typeof req.file !== "undefined"){
-      const { id } = req.params;
-      const listing = await Listing.findById(id);
-      let url = req.file.path;
-      let filename = req.file.filename;
-      listing.image = {url,filename}; // Update the image URL in the listing object
-      await listing.save(); 
-      // Save the updated listing to the database
+  if (!listing) {
+    throw new ExpressError(404, "Listing not found");
+  }
 
-      await Listing.findByIdAndUpdate(id, { ...req.body.listing });
+  const { title, description, price, location, country } = req.body.listing;
+  let newImage = null;
+
+  if (req.file) {
+    newImage = await uploadToSupabase(req.file);
+    await deleteFromSupabase(listing.image?.filename);
+  }
+
+  await Listing.updateById(id, {
+    title,
+    description,
+    price,
+    location,
+    country,
+    image: newImage,
+  });
+
   req.flash("success", "Successfully updated listing!");
   res.redirect(`/listing/${id}/show`);
-      }
-  } else {
-    req.flash("error", "You do not have permission to do that!");
-    return res.redirect(`/listing/${id}/show`);
-  }
-  
-  
-}
-
+};
 
 module.exports.deleteListing = async (req, res) => {
-    // Use req.user instead of currentUser
-    const listing = await Listing.findById(req.params.id);
-    if (!listing.owner.equals(req.user._id)) {
-      req.flash("error", "you do not have permission to Delete!");
-      return res.redirect(`/listing/${req.params.id}/show`);
-    }
-    await Listing.findByIdAndDelete(req.params.id); // Delete listing by ID
-    req.flash("success", "Successfully deleted listing!");
-    res.redirect("/listing"); // Redirect to listings index
+  const { id } = req.params;
+  const listing = await Listing.findById(id);
+  if (!listing) {
+    throw new ExpressError(404, "Listing not found");
   }
+
+  await deleteFromSupabase(listing.image?.filename);
+  await Listing.deleteById(id);
+  req.flash("success", "Successfully deleted listing!");
+  res.redirect("/listing");
+};

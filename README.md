@@ -1,6 +1,6 @@
 # Tripogo
 
-Tripogo is a full-stack web application designed to help users manage travel listings. Users can create, view, edit, and delete travel destinations, as well as leave reviews for listings. The application is built with Node.js, Express.js, MongoDB, and EJS, providing a robust and user-friendly platform for travel enthusiasts.
+Tripogo is a full-stack web application designed to help users manage travel listings. Users can create, view, edit, and delete travel destinations, as well as leave reviews for listings. The application is built with Node.js, Express.js, Supabase (PostgreSQL + Storage), and EJS, providing a robust and user-friendly platform for travel enthusiasts.
 
 ---
 
@@ -35,9 +35,9 @@ Tripogo is a full-stack web application designed to help users manage travel lis
 - **Node.js**: JavaScript runtime for server-side development.
 - **Express.js**: Web framework for building RESTful APIs and handling routing.
 
-### Database
-- **MongoDB**: NoSQL database for storing listings, reviews, and user data.
-- **Mongoose**: ODM (Object Data Modeling) library for MongoDB.
+### Database & Storage
+- **Supabase PostgreSQL (`pg`)**: Relational database for storing users, listings, reviews, and sessions (`connect-pg-simple`).
+- **Supabase Storage (`@supabase/supabase-js`)**: Cloud storage for listing images.
 
 ### Frontend
 - **EJS**: Embedded JavaScript templating for rendering dynamic HTML.
@@ -77,16 +77,17 @@ Tripogo is a full-stack web application designed to help users manage travel lis
    ```
 
 3. Configure environment variables:
-   - Create a `.env` file in the root directory with the following content:
+   - Create a `.env` file in the root directory (see `.env.example`) with the following content:
      ```
-     CLOUD_NAME=<your-cloudinary-cloud-name>
-     API_KEY=<your-cloudinary-api-key>
-     API_SECRET=<your-cloudinary-api-secret>
-     ATLAS_URL=<your-mongodb-atlas-url>
+     DATABASE_URL=<your-supabase-postgres-connection-string>
+     SUPABASE_URL=<your-supabase-project-url>
+     SUPABASE_SERVICE_ROLE_KEY=<your-supabase-service-role-key>
+     SUPABASE_BUCKET=tripogo-images
+     SESSION_SECRET=<any-strong-secret>
      ```
 
-4. Start MongoDB:
-   - If using a local MongoDB instance, ensure it is running on `mongodb://127.0.0.1:27017`.
+4. Database setup:
+   - Tables (`users`, `listings`, `reviews`, `user_sessions`) are created automatically on startup (`node app.js` or `node init/index.js`).
 
 5. Initialize the database (optional):
    - Populate the database with sample data:
@@ -148,7 +149,8 @@ Key dependencies used in this project:
 - `passport-local`: Passport strategy for local authentication.
 - `passport-local-mongoose`: Mongoose plugin for simplifying user authentication.
 - `multer`: Middleware for handling file uploads.
-- `cloudinary`: Cloud-based image storage and management.
+- `@supabase/supabase-js`: Supabase Storage client for listing images.
+- `pg` & `connect-pg-simple`: PostgreSQL client and session store.
 
 To install all dependencies, run:
 ```bash

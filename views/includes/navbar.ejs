@@ -1,54 +1,79 @@
-<nav class="navbar navbar-expand-lg navbar-dark bg-dark border-bottom border-secondary shadow-sm sticky-top">
-  <div class="container">
-    
-    <!-- Centered Logo on Mobile -->
-    <a class="navbar-brand mx-auto d-lg-none" href="/listing">
-      <span class="h3 fw-bold text-primary">Tripo</span><span class="h3 fw-bold text-warning">Go</span>
+<nav class="navbar navbar-expand-lg navbar-dark tg-navbar sticky-top">
+  <div class="container py-1">
+
+    <!-- Brand Logo -->
+    <a class="navbar-brand d-flex align-items-center gap-2 me-lg-4" href="/listing">
+      <img src="/favicon.svg" alt="TripoGo Logo" class="tg-brand-svg">
+      <div class="d-flex flex-column lh-1">
+        <span class="fs-3 fw-bolder tracking-tight">
+          <span class="text-primary">Tripo</span><span class="text-warning">Go</span>
+        </span>
+        <span class="tg-brand-tag text-white-50">TRAVEL &amp; STAYS</span>
+      </div>
     </a>
 
-    <!-- Toggle button with animation -->
-    <button class="navbar-toggler collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
+    <!-- Mobile Toggle Button -->
+    <button class="navbar-toggler border-0 shadow-none" type="button" data-bs-toggle="collapse" data-bs-target="#mainNavbar"
       aria-controls="mainNavbar" aria-expanded="false" aria-label="Toggle navigation">
       <span class="navbar-toggler-icon"></span>
     </button>
 
-    <!-- Left Logo (for desktop view) -->
-    <a class="navbar-brand d-none d-lg-block me-4" href="/listing">
-      <span class="h3 fw-bold text-primary">Tripo</span><span class="h3 fw-bold text-warning">Go</span>
-    </a>
-
     <!-- Navbar Content -->
     <div class="collapse navbar-collapse" id="mainNavbar">
-      <!-- Close button inside mobile menu -->
-      <div class="d-lg-none text-end w-100">
-        <button class="btn btn-close btn-close-white me-2 mt-2" type="button" data-bs-toggle="collapse"
-          data-bs-target="#mainNavbar" aria-label="Close"></button>
-      </div>
+      <!-- Search Bar -->
+      <form class="tg-search-form mx-lg-auto my-3 my-lg-0" action="/listing" method="GET" role="search">
+        <div class="input-group">
+          <span class="input-group-text bg-transparent border-0 text-secondary ps-3">
+            <i class="bi bi-search"></i>
+          </span>
+          <input
+            type="search"
+            name="q"
+            class="form-control border-0 bg-transparent text-white shadow-none tg-search-input"
+            placeholder="Search destinations, cities, villas..."
+            value="<%= typeof searchQuery !== 'undefined' ? searchQuery : '' %>"
+            aria-label="Search destinations"
+          >
+          <button class="btn btn-primary rounded-pill px-3 m-1 btn-sm" type="submit">
+            Explore
+          </button>
+        </div>
+      </form>
 
-      <!-- Center nav links -->
-      <ul class="navbar-nav mx-auto mb-2 mb-lg-0 align-items-center">
-        
-        <li class="nav-item mx-2">
-          <a class="nav-link px-3 position-relative" href="/listing">
-            <i class="bi bi-list-ul me-1"></i> Listings
+      <!-- Navigation & Auth Actions -->
+      <ul class="navbar-nav ms-lg-auto mb-2 mb-lg-0 align-items-lg-center gap-2">
+        <li class="nav-item">
+          <a class="nav-link tg-nav-link px-3" href="/listing">
+            <i class="bi bi-grid-fill me-1"></i> Destinations
           </a>
         </li>
-      </ul>
+        <li class="nav-item">
+          <a class="nav-link tg-nav-link px-3" href="/listing/new">
+            <i class="bi bi-plus-circle-fill me-1 text-warning"></i> Host a Place
+          </a>
+        </li>
 
-      <!-- Right side links -->
-      <ul class="navbar-nav ms-auto mb-2 mb-lg-0 align-items-center">
         <% if (!currentUser) { %>
-        <li class="nav-item mx-1">
-          <a class="btn btn-outline-light px-3 position-relative" href="/signup">
-            <i class="bi bi-person-plus me-1"></i> Sign Up
+        <li class="nav-item ms-lg-2">
+          <a class="btn btn-outline-light rounded-pill px-3 py-2 btn-sm tg-auth-btn" href="/login">
+            <i class="bi bi-box-arrow-in-right me-1"></i> Login
           </a>
         </li>
-        <% } %>
-
-        <% if (currentUser) { %>
-        <li class="nav-item ms-2">
-          <a class="btn btn-outline-light px-3 position-relative" href="/logout">
-            <i class="bi bi-person-plus me-1"></i> Logout
+        <li class="nav-item">
+          <a class="btn btn-warning text-dark fw-bold rounded-pill px-3 py-2 btn-sm tg-auth-btn" href="/signup">
+            <i class="bi bi-person-plus-fill me-1"></i> Sign Up
+          </a>
+        </li>
+        <% } else { %>
+        <li class="nav-item ms-lg-2">
+          <span class="tg-user-pill">
+            <span class="tg-avatar-dot"><%= currentUser.username.charAt(0).toUpperCase() %></span>
+            <span class="text-white fw-semibold small">@<%= currentUser.username %></span>
+          </span>
+        </li>
+        <li class="nav-item">
+          <a class="btn btn-outline-danger rounded-pill px-3 py-2 btn-sm tg-auth-btn" href="/logout">
+            <i class="bi bi-box-arrow-right me-1"></i> Logout
           </a>
         </li>
         <% } %>
@@ -57,96 +82,98 @@
   </div>
 </nav>
 
-<!-- Bootstrap Icons CSS -->
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.10.0/font/bootstrap-icons.css">
-
-<!-- Custom Styles -->
 <style>
-  /* Navbar hover effects */
-  .nav-link {
-    color: rgba(255, 255, 255, 0.8) !important;
-    transition: all 0.3s ease;
+  .tg-navbar {
+    background: rgba(15, 23, 42, 0.94);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    box-shadow: 0 8px 25px rgba(2, 6, 23, 0.18);
+  }
+
+  .tg-brand-svg {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    box-shadow: 0 4px 14px rgba(13, 110, 253, 0.35);
+    transition: transform 0.25s ease;
+  }
+
+  .navbar-brand:hover .tg-brand-svg {
+    transform: rotate(-6deg) scale(1.06);
+  }
+
+  .tg-brand-tag {
+    font-size: 0.58rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+    margin-top: 2px;
+  }
+
+  .tg-search-form {
+    width: 100%;
+    max-width: 380px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    transition: border-color 0.2s ease, background-color 0.2s ease;
+  }
+
+  .tg-search-form:focus-within {
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(13, 110, 253, 0.7);
+  }
+
+  .tg-search-input::placeholder {
+    color: rgba(226, 232, 240, 0.65);
+    font-size: 0.9rem;
+  }
+
+  .tg-nav-link {
+    color: rgba(241, 245, 249, 0.85) !important;
     font-weight: 500;
+    border-radius: 999px;
+    transition: background-color 0.2s ease, color 0.2s ease;
   }
 
-  .nav-link::after {
-    content: '';
-    position: absolute;
-    width: 0;
-    height: 2px;
-    bottom: 0;
-    left: 50%;
-    transform: translateX(-50%);
-    background-color: #0d6efd;
-    transition: width 0.3s ease;
+  .tg-nav-link:hover {
+    color: #ffffff !important;
+    background-color: rgba(255, 255, 255, 0.08);
   }
 
-  .nav-link:hover {
-    color: white !important;
+  .tg-user-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.3rem 0.75rem 0.3rem 0.35rem;
+    background: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
   }
 
-  .nav-link:hover::after {
-    width: 60%;
+  .tg-avatar-dot {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, #0d6efd, #f59e0b);
+    color: #fff;
+    font-size: 0.78rem;
+    font-weight: 700;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
   }
 
-  /* Button hover effects */
-  .btn-outline-light {
-    transition: all 0.3s ease;
+  .tg-auth-btn:hover {
+    transform: translateY(-1px);
   }
 
-  .btn-outline-light:hover {
-    background-color: rgba(255, 255, 255, 0.1);
-    transform: translateY(-2px);
-  }
-
-  .btn-outline-danger {
-    transition: all 0.3s ease;
-  }
-
-  .btn-outline-danger:hover {
-    transform: translateY(-2px);
-  }
-
-  /* Logo hover effect */
-  .navbar-brand:hover span {
-    text-shadow: 0 0 8px rgba(255, 255, 255, 0.3);
-  }
-
-  /* Mobile menu styles */
-  @media (max-width: 992px) {
-    .navbar-collapse {
-      background-color: #212529;
-      padding: 1rem;
-      margin-top: 0.5rem;
-      border-radius: 0.25rem;
-      box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+  @media (max-width: 991.98px) {
+    .tg-search-form {
+      max-width: 100%;
     }
-
-    .nav-link::after {
-      display: none;
+    .tg-nav-link {
+      border-radius: 0.65rem;
     }
-
-    .nav-item {
-      margin-bottom: 0.5rem;
-    }
-
-    .btn-close {
-      font-size: 1.5rem;
-      opacity: 1;
-      transition: transform 0.3s ease;
-    }
-
-    .btn-close:hover {
-      transform: rotate(90deg);
-    }
-  }
-
-  /* Toggle button animation */
-  .navbar-toggler {
-    transition: transform 0.3s ease;
-  }
-
-  .navbar-toggler:not(.collapsed) {
-    transform: rotate(90deg);
   }
 </style>

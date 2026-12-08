@@ -1,139 +1,154 @@
 // ====================== IMPORTS ======================
-require('dotenv').config();// Load environment variables from .env file
+require("dotenv").config(); // Load environment variables from .env file
 const express = require("express");
-const mongoose = require("mongoose");
 const path = require("path");
-const MongoStore = require('connect-mongo');
 const methodOverride = require("method-override");
 const engine = require("ejs-mate");
 const session = require("express-session");
+const pgSession = require("connect-pg-simple")(session);
 const flash = require("connect-flash");
+const passport = require("passport");
+const LocalStrategy = require("passport-local").Strategy;
+
+const { pool, initSchema } = require("./db");
 const listingRoutes = require("./routes/listing");
 const reviewRoutes = require("./routes/reviews");
 const userRouter = require("./routes/user");
-const passport = require("passport");
-const LocalStrategy = require("passport-local").Strategy;
 const User = require("./models/User");
-
-
-// ===== Custom Error Class =====
 const ExpressError = require("./Error/error");
+
+// ====================== ENV VALIDATION ======================
+if (!process.env.DATABASE_URL) {
+  console.error(
+    "❌ Missing DATABASE_URL in .env file. Please add your Supabase PostgreSQL connection string (see .env.example) and restart."
+  );
+  process.exit(1);
+}
+
+const sessionSecret = process.env.SESSION_SECRET || "tripogo-dev-secret-change-in-prod";
 
 // ====================== APP SETUP ======================
 const app = express();
 
 // ====================== VIEW ENGINE SETUP ======================
-// Setting EJS as the templating engine with ejs-mate for layout support
 app.engine("ejs", engine);
 app.set("view engine", "ejs");
 app.set("views", path.join(__dirname, "views"));
 
 // ====================== MIDDLEWARE ======================
-// Parse incoming form data
 app.use(express.urlencoded({ extended: true }));
-// Serve static files from /public folder
 app.use(express.static(path.join(__dirname, "public")));
-// Enable method override to support PUT/DELETE methods
 app.use(methodOverride("_method"));
 
-
-// ====================== DATABASE CONNECTION ======================
-
-const connectDB = async () => {
-  try {
-    await mongoose.connect(process.env.ATLAS_URL, {
-      useUnifiedTopology: true,
-      serverSelectionTimeoutMS: 10000, // Timeout after 10 seconds
-    });
-    console.log("(っ◔◡◔)っ ♥ ✅ Connected to DB ♥");
-  } catch (err) {
-    console.error("❌ DB Connection Error:", err.message);
-  }
-};
-connectDB();
-
 // ====================== SESSION & FLASH SETUP ======================
-
-
-const store = MongoStore.create({
-  mongoUrl: process.env.ATLAS_URL,
-  crypto : {
-    secret: "my super secret",
-  },
-  touchAfter: 24 * 3600, // time period in seconds  
-  
+const store = new pgSession({
+  pool,
+  tableName: "user_sessions",
+  createTableIfMissing: true,
 });
 
 store.on("error", function (error) {
-  console.log("Session store error:", error);
+  console.error("Session store error:", error);
 });
-store.on("connected", function () {
-  console.log("Session store connected to MongoDB Atlas");
-});
-
 
 const sessionOptions = {
   store,
-  secret: "my super secret", // Replace with a strong secret in production
+  secret: sessionSecret,
   resave: false,
-  saveUninitialized: true,
+  saveUninitialized: false,
   cookie: {
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     httpOnly: true,
-    // secure: true, // Enable in production when using HTTPS
-  }
+  },
 };
-
-
-
-
-
-
-
 
 app.use(session(sessionOptions));
 app.use(flash());
 
 // ====================== PASSPORT CONFIG ======================
-// Initialize passport and restore authentication state
 app.use(passport.initialize());
 app.use(passport.session());
-passport.use(new LocalStrategy(User.authenticate()));
-passport.serializeUser(User.serializeUser());
-passport.deserializeUser(User.deserializeUser());
 
-// Middleware to pass flash messages to all templates
+passport.use(
+  new LocalStrategy(async (username, password, done) => {
+    try {
+      const user = await User.findByUsername(username);
+      if (!user) {
+        return done(null, false, { message: "Invalid username or password." });
+      }
+      const isMatch = await User.verifyPassword(user, password);
+      if (!isMatch) {
+        return done(null, false, { message: "Invalid username or password." });
+      }
+      return done(null, User.toSafeUser(user));
+    } catch (err) {
+      return done(err);
+    }
+  })
+);
+
+passport.serializeUser((user, done) => {
+  done(null, user._id);
+});
+
+passport.deserializeUser(async (id, done) => {
+  try {
+    const user = await User.findById(id);
+    done(null, user ? User.toSafeUser(user) : false);
+  } catch (err) {
+    done(err);
+  }
+});
+
+// Middleware to pass flash messages and user to all templates
 app.use((req, res, next) => {
   res.locals.success = req.flash("success");
   res.locals.error = req.flash("error");
-  res.locals.currentUser = req.user;
-   // Make current user available in all templates
+  res.locals.currentUser = req.user || null;
+  res.locals.searchQuery = typeof req.query.q === "string" ? req.query.q : "";
   next();
 });
 
 // ====================== ROUTES ======================
-// All listing-related routes
+app.get("/", (req, res) => {
+  res.redirect("/listing");
+});
+
 app.use("/listing", listingRoutes);
-// Review routes nested under specific listings
 app.use("/listing/:id/reviews", reviewRoutes);
-// Authentication routes (signup, login, logout)
 app.use("/", userRouter);
 
 // ====================== ERROR HANDLING ======================
-
-// Catch-all for undefined routes
 app.all("*", (req, res, next) => {
   next(new ExpressError(404, "Page Not Found"));
 });
 
-// Centralized error handler
 app.use((err, req, res, next) => {
-  const { statusCode = 500, message = "Something went wrong!" } = err;
+  if (res.headersSent) {
+    return next(err);
+  }
+  const statusCode = err.statusCode || 500;
+  const message = err.message || "Something went wrong!";
+  if (statusCode >= 500) {
+    console.error("Server Error:", err);
+  }
   res.status(statusCode).render("error", { message, statusCode });
 });
 
 // ====================== START SERVER ======================
-const PORT = 8081;
-app.listen(PORT, () => {
-  console.log(`👢😀🌜🅰👢♓😀💲🍄🅿😀🌱🍄 Server is running on port http://localhost:${PORT}/listing`);
-});
+const PORT = process.env.PORT || 8081;
+
+async function startServer() {
+  try {
+    await initSchema();
+    console.log("✅ Connected to Supabase PostgreSQL & verified schema");
+    app.listen(PORT, () => {
+      console.log(`Server is running on http://localhost:${PORT}/listing`);
+    });
+  } catch (err) {
+    console.error("❌ Failed to initialize database:", err.message);
+    process.exit(1);
+  }
+}
+
+startServer();
