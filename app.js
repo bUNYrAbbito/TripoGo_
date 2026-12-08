@@ -1,6 +1,7 @@
 // ====================== IMPORTS ======================
 require("dotenv").config(); // Load environment variables from .env file
 const express = require("express");
+const fs = require("fs");
 const path = require("path");
 const methodOverride = require("method-override");
 const engine = require("ejs-mate");
@@ -29,14 +30,58 @@ if (isVercel || process.env.NODE_ENV === "production") {
 }
 
 // ====================== VIEW ENGINE SETUP ======================
+const viewsDir = fs.existsSync(path.join(__dirname, "views"))
+  ? path.join(__dirname, "views")
+  : path.join(process.cwd(), "views");
+const publicDir = fs.existsSync(path.join(__dirname, "public"))
+  ? path.join(__dirname, "public")
+  : path.join(process.cwd(), "public");
+
 app.engine("ejs", engine);
 app.set("view engine", "ejs");
-app.set("views", path.join(__dirname, "views"));
+app.set("views", viewsDir);
 
 // ====================== MIDDLEWARE ======================
 app.use(express.urlencoded({ extended: true }));
-app.use(express.static(path.join(__dirname, "public")));
+app.use(express.static(publicDir));
 app.use(methodOverride("_method"));
+
+// Safe template locals defaults (prevents ReferenceError in error views on early middleware failures)
+app.use((req, res, next) => {
+  res.locals.success = [];
+  res.locals.error = [];
+  res.locals.currentUser = null;
+  res.locals.searchQuery = typeof req.query.q === "string" ? req.query.q : "";
+  next();
+});
+
+// Diagnostic health check (before DB init so missing env vars are easy to spot)
+app.get("/health", async (req, res) => {
+  const status = {
+    ok: true,
+    env: {
+      DATABASE_URL: Boolean(process.env.DATABASE_URL),
+      SUPABASE_URL: Boolean(process.env.SUPABASE_URL),
+      SUPABASE_SERVICE_ROLE_KEY: Boolean(process.env.SUPABASE_SERVICE_ROLE_KEY),
+      SESSION_SECRET: Boolean(process.env.SESSION_SECRET),
+    },
+    viewsFound: fs.existsSync(path.join(viewsDir, "listing/index.ejs")),
+  };
+  if (pool) {
+    try {
+      await pool.query("SELECT 1");
+      status.dbConnected = true;
+    } catch (err) {
+      status.ok = false;
+      status.dbConnected = false;
+      status.dbError = err.message;
+    }
+  } else {
+    status.ok = false;
+    status.dbConnected = false;
+  }
+  res.status(status.ok ? 200 : 500).json(status);
+});
 
 // Ensure PostgreSQL schema is initialized once per process/cold start
 let schemaPromise = null;
@@ -70,7 +115,8 @@ const store = pool
   ? new pgSession({
       pool,
       tableName: "user_sessions",
-      createTableIfMissing: true,
+      createTableIfMissing: false,
+      pruneSessionInterval: isVercel ? false : 900,
     })
   : undefined;
 
@@ -163,7 +209,15 @@ app.use((err, req, res, next) => {
   if (statusCode >= 500) {
     console.error("Server Error:", err);
   }
-  res.status(statusCode).render("error", { message, statusCode });
+  res.status(statusCode).render("error", { message, statusCode }, (renderErr, html) => {
+    if (renderErr) {
+      console.error("Error view render failed:", renderErr);
+      return res
+        .status(statusCode)
+        .send(`<h1>Error ${statusCode}</h1><p>${String(message).replace(/</g, "&lt;")}</p>`);
+    }
+    res.send(html);
+  });
 });
 
 // ====================== START LOCAL SERVER ======================
