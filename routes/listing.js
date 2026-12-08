@@ -4,7 +4,7 @@ const router = express.Router();
 const catchAsync = require("../utils/catchAsync");
 const ExpressError = require("../Error/error");
 const { listingSchema } = require("../joi");
-const { isLoggedIn, isAuthor } = require("../middleware");
+const { isLoggedIn, isAuthor } = require("../utils/authMiddleware");
 const contListing = require("../controller/listing");
 const { upload } = require("../cloudconfig");
 

@@ -4,7 +4,7 @@ const passport = require("passport");
 
 const User = require("../models/User");
 const catchAsync = require("../utils/catchAsync");
-const { saveRedirectUrl } = require("../middleware");
+const { saveRedirectUrl } = require("../utils/authMiddleware");
 
 // ====================== SIGNUP ROUTES ======================
 router.get("/signup", (req, res) => {

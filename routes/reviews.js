@@ -3,7 +3,7 @@ const router = express.Router({ mergeParams: true });
 const catchAsync = require("../utils/catchAsync");
 const ExpressError = require("../Error/error");
 const { reviewSchema } = require("../joi");
-const { isLoggedIn, reviewAuthor } = require("../middleware");
+const { isLoggedIn, reviewAuthor } = require("../utils/authMiddleware");
 const contReview = require("../controller/review");
 
 const validateReview = (req, res, next) => {

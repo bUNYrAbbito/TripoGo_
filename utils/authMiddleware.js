@@ -1,6 +1,6 @@
-const { isValidUuid } = require("./db");
-const Listing = require("./models/listing");
-const Review = require("./models/review");
+const { isValidUuid } = require("../db");
+const Listing = require("../models/listing");
+const Review = require("../models/review");
 
 module.exports.isLoggedIn = (req, res, next) => {
   if (!req.isAuthenticated()) {
