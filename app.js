@@ -17,18 +17,16 @@ const userRouter = require("./routes/user");
 const User = require("./models/User");
 const ExpressError = require("./Error/error");
 
-// ====================== ENV VALIDATION ======================
-if (!process.env.DATABASE_URL) {
-  console.error(
-    "❌ Missing DATABASE_URL in .env file. Please add your Supabase PostgreSQL connection string (see .env.example) and restart."
-  );
-  process.exit(1);
-}
-
+// ====================== ENV CHECK ======================
+const isVercel = Boolean(process.env.VERCEL);
 const sessionSecret = process.env.SESSION_SECRET || "tripogo-dev-secret-change-in-prod";
 
 // ====================== APP SETUP ======================
 const app = express();
+
+if (isVercel || process.env.NODE_ENV === "production") {
+  app.set("trust proxy", 1);
+}
 
 // ====================== VIEW ENGINE SETUP ======================
 app.engine("ejs", engine);
@@ -40,16 +38,47 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, "public")));
 app.use(methodOverride("_method"));
 
-// ====================== SESSION & FLASH SETUP ======================
-const store = new pgSession({
-  pool,
-  tableName: "user_sessions",
-  createTableIfMissing: true,
+// Ensure PostgreSQL schema is initialized once per process/cold start
+let schemaPromise = null;
+async function ensureSchema() {
+  if (!process.env.DATABASE_URL) {
+    throw new ExpressError(
+      500,
+      "DATABASE_URL is not configured. Please add DATABASE_URL in environment variables."
+    );
+  }
+  if (!schemaPromise) {
+    schemaPromise = initSchema().catch((err) => {
+      schemaPromise = null;
+      throw err;
+    });
+  }
+  return schemaPromise;
+}
+
+app.use(async (req, res, next) => {
+  try {
+    await ensureSchema();
+    next();
+  } catch (err) {
+    next(err);
+  }
 });
 
-store.on("error", function (error) {
-  console.error("Session store error:", error);
-});
+// ====================== SESSION & FLASH SETUP ======================
+const store = pool
+  ? new pgSession({
+      pool,
+      tableName: "user_sessions",
+      createTableIfMissing: true,
+    })
+  : undefined;
+
+if (store) {
+  store.on("error", function (error) {
+    console.error("Session store error:", error);
+  });
+}
 
 const sessionOptions = {
   store,
@@ -59,6 +88,8 @@ const sessionOptions = {
   cookie: {
     maxAge: 7 * 24 * 60 * 60 * 1000, // 7 days
     httpOnly: true,
+    sameSite: "lax",
+    secure: isVercel || process.env.NODE_ENV === "production",
   },
 };
 
@@ -135,20 +166,28 @@ app.use((err, req, res, next) => {
   res.status(statusCode).render("error", { message, statusCode });
 });
 
-// ====================== START SERVER ======================
+// ====================== START LOCAL SERVER ======================
 const PORT = process.env.PORT || 8081;
 
-async function startServer() {
-  try {
-    await initSchema();
-    console.log("✅ Connected to Supabase PostgreSQL & verified schema");
-    app.listen(PORT, () => {
-      console.log(`Server is running on http://localhost:${PORT}/listing`);
-    });
-  } catch (err) {
-    console.error("❌ Failed to initialize database:", err.message);
+if (require.main === module && !isVercel) {
+  if (!process.env.DATABASE_URL) {
+    console.error(
+      "❌ Missing DATABASE_URL in .env file. Please add your Supabase PostgreSQL connection string (see .env.example) and restart."
+    );
     process.exit(1);
   }
+
+  ensureSchema()
+    .then(() => {
+      console.log("✅ Connected to Supabase PostgreSQL & verified schema");
+      app.listen(PORT, () => {
+        console.log(`Server is running on http://localhost:${PORT}/listing`);
+      });
+    })
+    .catch((err) => {
+      console.error("❌ Failed to initialize database:", err.message);
+      process.exit(1);
+    });
 }
 
-startServer();
+module.exports = app;
